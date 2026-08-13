@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kriya — resgate verificado</title>
+<style>
+  :root{--bg:#fff;--fg:#16181d;--muted:#6b7280;--line:#e5e7eb;--card:#f8f9fb;
+        --accent:#2563eb;--ok:#047857;--warn:#b45309;--err:#b91c1c}
+  @media (prefers-color-scheme:dark){:root{--bg:#0e1013;--fg:#e8eaed;--muted:#9aa1ab;--line:#262b33;
+        --card:#161a20;--accent:#60a5fa;--ok:#34d399;--warn:#fbbf24;--err:#f87171}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);padding:32px 20px;
+       font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);
+           margin:0 0 12px;font-weight:600}
+  button{font:inherit;font-weight:600;padding:9px 16px;border-radius:7px;
+         border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;word-break:break-all}
+  .chk{display:flex;gap:8px;align-items:baseline;font-size:13.5px;padding:2px 0}
+  .chk .mark{font-weight:700;width:14px;flex:none}
+  .chk.ok .mark{color:var(--ok)} .chk.err .mark{color:var(--err)}
+  .chk.err{color:var(--err)}
+  .detail{color:var(--muted);font-family:ui-monospace,Consolas,monospace;font-size:12px}
+  #log{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;max-height:260px;overflow-y:auto}
+  #log .ok{color:var(--ok)} #log .err{color:var(--err)} #log .warn{color:var(--warn)}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Resgate verificado — cofre DEEP da Kriya</h1>
+  <p class="sub">Retira o recibo do farm e troca o VT pela cota final em DEEP pela rota
+     <code>navi_wind_down::withdraw_v2</code>, que não passa pela Navi nem pelo muro de versão.
+     Constrói uma vez, congela os bytes, verifica estrutura e efeitos, pede só a assinatura,
+     compara os bytes devolvidos e só então transmite. Nunca pede seed nem chave privada.</p>
+
+  <div class="card">
+    <h2>1 · Carteira</h2>
+    <div id="walletRow"><button id="btnConnect">Conectar carteira</button></div>
+    <div id="acct" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card hide" id="vCard"><h2>2 · Verificação dos bytes congelados</h2><div id="vchecks"></div></div>
+  <div class="card hide" id="eCard"><h2>3 · Efeitos simulados</h2><div id="echecks"></div></div>
+
+  <div class="card hide" id="txCard">
+    <h2>4 · Assinar e transmitir</h2>
+    <button id="sign" disabled>Assinar na carteira</button>
+  </div>
+
+  <div class="card hide" id="bCard">
+    <h2>5 · Resultado on-chain</h2>
+    <div id="bchecks"></div>
+    <div id="digest" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card"><h2>Registro</h2><div id="log"></div></div>
+</div>
+<script src="bundle.js"></script>
+</body>
+</html>
