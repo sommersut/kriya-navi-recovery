@@ -1,7 +1,5 @@
 # Kriya Navi DEEP vault — self-service recovery
 
-*[Português abaixo](#português)*
-
 A local, auditable tool to withdraw **DEEP** from the Kriya "Navi lending" vault
 (`0x748888da…`) on Sui mainnet, whose frontend is down.
 
@@ -34,9 +32,9 @@ node server.mjs
 Open <http://localhost:5173>, connect your Sui wallet, review the checks, sign.
 If a wallet holds several receipts, the page walks through them one at a time.
 
-The UI is in Portuguese; the flow is: **1** connect wallet → **2** structural verification of the
-frozen bytes → **3** simulated effects → **4** sign and broadcast → **5** on-chain result.
-Green `✓` means a check passed. **If anything shows a red `✗`, do not sign.**
+The flow is: **1** connect wallet → **2** structural verification of the frozen bytes →
+**3** simulated effects → **4** sign and broadcast → **5** on-chain result. Green `✓` means a
+check passed. **If anything shows a red `✗`, do not sign.**
 
 ---
 
@@ -156,46 +154,3 @@ npx esbuild src/app.js --bundle --outfile=bundle.js --format=iife --platform=bro
 ```
 
 MIT licensed.
-
----
-
-## Português
-
-Ferramenta local e auditável para sacar **DEEP** do cofre "Navi lending" da Kriya
-(`0x748888da…`) na mainnet da Sui, cujo frontend está fora do ar.
-
-O cofre ficou ~9 meses sem saque. **Não está mais.** Em 2026-08-12 o time da Kriya executou o
-wind-down, o que abriu uma rota de saída permissionless. Esta ferramenta monta, verifica e
-transmite essa transação. Nunca pede seed nem chave privada — você assina na sua própria carteira.
-
-**Sou afetado?** Se você depositou DEEP no cofre Navi da Kriya e tem um `StakeReceipt` do farm
-`0xa7f88642…`, sim. Cerca de **163 carteiras** interagiram com esse farm.
-
-```bash
-npm install
-node check.mjs 0xSEU_ENDERECO   # só lê e simula, não assina nada
-node server.mjs                 # depois abra http://localhost:5173
-```
-
-**O que quebrou:** o pacote da Kriya estava linkado ao módulo `version` da Navi em `0x81c40844…`,
-cujo `pre_check_version` exige `Storage.version == 13` por igualdade. A Navi subiu para `16` em
-2025-11-17 e todo caminho de escrita passou a abortar com `MoveAbort … 1400`. As leituras
-continuavam funcionando, então o dinheiro sempre esteve visível — só inalcançável.
-
-**O que consertou:** o wind-down de 2026-08-12 tirou a posição de dentro da Navi e habilitou
-`navi_wind_down::withdraw_v2`, que paga a cota final direto do saldo do cofre — sem objeto
-`Version`, sem `Storage` da Navi, sem oracle. Contorna tanto o muro de versão da Navi quanto o
-`assert_current_version` da própria Kriya (que, esse sim, **ainda falha** na rota antiga).
-
-**A conta da cota:** `DEEP = cotas × FinalAssets ÷ supply_de_VT` — aritmética inteira exata,
-conferida unidade a unidade contra cinco resgates já concluídos. A ferramenta recalcula isso do
-estado da cadeia e usa o valor (menos 1% de tolerância) como `min_out`, de modo que uma transação
-que pagaria menos **aborta em vez de te pagar a menos**.
-
-**O que não volta:** os prêmios acumulados (DEEP e CERT) no cofre saem por
-`claim_stored_reward_v2`, que exige o `ManageCap` do admin — é distribuição administrativa.
-
-**Atenção:** o deployer detém o `UpgradeCap` e vem republicando pacotes. Uma atualização futura
-pode fechar essa rota. Rode `node check.mjs` antes de assinar — ele avisa se o muro de versão
-voltou. Se qualquer verificação aparecer em vermelho, **não assine**. Projeto não oficial, sem
-vínculo com Kriya ou Navi, sem garantia.

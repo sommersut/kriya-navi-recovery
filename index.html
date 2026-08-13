@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kriya — resgate verificado</title>
+<title>Kriya — verified withdrawal</title>
 <style>
   :root{--bg:#fff;--fg:#16181d;--muted:#6b7280;--line:#e5e7eb;--card:#f8f9fb;
         --accent:#2563eb;--ok:#047857;--warn:#b45309;--err:#b91c1c}
@@ -34,33 +34,34 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Resgate verificado — cofre DEEP da Kriya</h1>
-  <p class="sub">Retira o recibo do farm e troca o VT pela cota final em DEEP pela rota
-     <code>navi_wind_down::withdraw_v2</code>, que não passa pela Navi nem pelo muro de versão.
-     Constrói uma vez, congela os bytes, verifica estrutura e efeitos, pede só a assinatura,
-     compara os bytes devolvidos e só então transmite. Nunca pede seed nem chave privada.</p>
+  <h1>Verified withdrawal — Kriya DEEP vault</h1>
+  <p class="sub">Pulls your farm receipt and swaps VT for the final DEEP share through
+     <code>navi_wind_down::withdraw_v2</code>, which never touches Navi or the version wall.
+     Builds the transaction once, freezes the bytes, verifies structure and effects, asks only
+     for a signature, compares the bytes you get back, and only then broadcasts. Never asks for
+     a seed phrase or private key.</p>
 
   <div class="card">
-    <h2>1 · Carteira</h2>
-    <div id="walletRow"><button id="btnConnect">Conectar carteira</button></div>
+    <h2>1 · Wallet</h2>
+    <div id="walletRow"><button id="btnConnect">Connect wallet</button></div>
     <div id="acct" style="margin-top:10px"></div>
   </div>
 
-  <div class="card hide" id="vCard"><h2>2 · Verificação dos bytes congelados</h2><div id="vchecks"></div></div>
-  <div class="card hide" id="eCard"><h2>3 · Efeitos simulados</h2><div id="echecks"></div></div>
+  <div class="card hide" id="vCard"><h2>2 · Frozen bytes verification</h2><div id="vchecks"></div></div>
+  <div class="card hide" id="eCard"><h2>3 · Simulated effects</h2><div id="echecks"></div></div>
 
   <div class="card hide" id="txCard">
-    <h2>4 · Assinar e transmitir</h2>
-    <button id="sign" disabled>Assinar na carteira</button>
+    <h2>4 · Sign and broadcast</h2>
+    <button id="sign" disabled>Sign in wallet</button>
   </div>
 
   <div class="card hide" id="bCard">
-    <h2>5 · Resultado on-chain</h2>
+    <h2>5 · On-chain result</h2>
     <div id="bchecks"></div>
     <div id="digest" style="margin-top:10px"></div>
   </div>
 
-  <div class="card"><h2>Registro</h2><div id="log"></div></div>
+  <div class="card"><h2>Log</h2><div id="log"></div></div>
 </div>
 <script src="bundle.js"></script>
 </body>

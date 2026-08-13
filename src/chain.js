@@ -1,7 +1,7 @@
-// Leituras da cadeia usadas pela página e pelos scripts. Sem estado, sem segredos.
+// Chain reads shared by the page and the scripts. Stateless, no secrets.
 import { PINNED, quote, floorOf } from './verify.js';
 
-/** Estado do cofre: quanto DEEP resta para distribuir e quanto VT ainda existe. */
+/** Vault state: how much DEEP is left to distribute and how much VT still exists. */
 export async function vaultState(client) {
   const o = await client.getObject({ id: PINNED.VAULT, options: { showContent: true } });
   const vtSupply = BigInt(o.data.content.fields.vt_treasury_cap.fields.total_supply.fields.value);
@@ -23,7 +23,7 @@ export async function vaultState(client) {
   return { finalAssets, vtSupply, rewards };
 }
 
-/** Todos os StakeReceipt desta conta que pertencem ao farm do cofre e ainda têm cotas. */
+/** Every StakeReceipt this account owns that belongs to the vault's farm and still has shares. */
 export async function findReceipts(client, owner) {
   const out = [];
   let cursor = null;
@@ -35,7 +35,7 @@ export async function findReceipts(client, owner) {
     for (const o of page.data) {
       const f = o.data?.content?.fields;
       if (!f) continue;
-      if (f.farm_id !== PINNED.FARM) continue;      // recibo de outro farm: ignora
+      if (f.farm_id !== PINNED.FARM) continue;      // receipt from a different farm: skip
       const shares = BigInt(f.shares);
       if (shares > 0n) out.push({ id: o.data.objectId, shares });
     }

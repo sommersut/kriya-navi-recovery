@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PORT = 5173;
 
-// leitura/simulação: um provedor. transmissão: um. confirmação: os outros dois.
+// read/simulate: one provider. broadcast: one. confirm: the other two.
 const READ = 'https://sui-rpc.publicnode.com';
 const BROADCAST = 'https://sui-rpc.publicnode.com';
 const CONFIRM = ['https://rpc-mainnet.suiscan.xyz', 'https://sui-mainnet-endpoint.blockvision.org'];
@@ -32,7 +32,7 @@ const read = async (req) => {
 http.createServer(async (req, res) => {
   const json = (code, obj) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(obj));
 
-  // proxy de leitura/simulação
+  // read/simulate proxy
   if (req.method === 'POST' && req.url === '/rpc') {
     try {
       const up = await fetch(READ, {
@@ -45,7 +45,7 @@ http.createServer(async (req, res) => {
     return;
   }
 
-  // transmitir e confirmar em provedores independentes
+  // broadcast, then confirm on independent providers
   if (req.method === 'POST' && req.url === '/broadcast') {
     try {
       const { txBytes, signature } = JSON.parse((await read(req)).toString());
@@ -59,8 +59,8 @@ http.createServer(async (req, res) => {
 
       const confirmations = [];
       for (const url of CONFIRM) {
-        let status = 'sem resposta';
-        for (let i = 0; i < 8 && status === 'sem resposta'; i++) {
+        let status = 'no response';
+        for (let i = 0; i < 8 && status === 'no response'; i++) {
           try {
             const q = await rpc(url, 'sui_getTransactionBlock', [digest, { showEffects: true }]);
             if (q.result?.effects?.status?.status) status = q.result.effects.status.status;
@@ -77,14 +77,14 @@ http.createServer(async (req, res) => {
   let path = req.url.split('?')[0];
   if (path === '/' || path === '') path = '/index.html';
   const ext = path.slice(path.lastIndexOf('.'));
-  if (!TYPES[ext]) { res.writeHead(404).end('não encontrado'); return; }
+  if (!TYPES[ext]) { res.writeHead(404).end('not found'); return; }
   try {
     const buf = await readFile(join(DIR, path));
     res.writeHead(200, { 'Content-Type': TYPES[ext] }).end(buf);
-  } catch { res.writeHead(404).end('não encontrado'); }
+  } catch { res.writeHead(404).end('not found'); }
 }).listen(PORT, '127.0.0.1', async () => {
   const b = await readFile(join(DIR, 'bundle.js')).catch(() => null);
   console.log(`\n  http://localhost:${PORT}`);
-  if (b) console.log(`  SHA-256 do bundle: ${createHash('sha256').update(b).digest('hex')}`);
-  console.log(`  leitura ${host(READ)} | transmissão ${host(BROADCAST)} | confirmação ${CONFIRM.map(host).join(', ')}\n`);
+  if (b) console.log(`  bundle SHA-256: ${createHash('sha256').update(b).digest('hex')}`);
+  console.log(`  read ${host(READ)} | broadcast ${host(BROADCAST)} | confirm ${CONFIRM.map(host).join(', ')}\n`);
 });

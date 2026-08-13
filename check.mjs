@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Diagnóstico do cofre Kriya "Navi DEEP" em wind-down.
+// Diagnostic for the Kriya "Navi DEEP" vault wind-down.
 //
-//   node check.mjs                 -> estado do cofre e se a rota de resgate está aberta
-//   node check.mjs <endereço>      -> o acima + os recibos daquela carteira e quanto valem
+//   node check.mjs                 -> vault state and whether the withdrawal route is open
+//   node check.mjs <address>       -> the above + that wallet's receipts and what they're worth
 //
-// Só faz leitura e simulação (devInspect / dryRun). Nunca assina nem move nada.
+// Read and simulate only (devInspect / dryRun). Never signs or moves anything.
 import { SuiClient } from '@mysten/sui/client';
 import { Transaction } from '@mysten/sui/transactions';
 import { PINNED, quote, floorOf } from './src/verify.js';
@@ -14,22 +14,22 @@ const RPC = process.env.SUI_RPC ?? 'https://sui-rpc.publicnode.com';
 const client = new SuiClient({ url: RPC });
 const addr = process.argv[2];
 
-const deep = (n) => (Number(n) / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 6 });
-const vt = (n) => (Number(n) / 1e9).toLocaleString('pt-BR', { minimumFractionDigits: 9 });
+const deep = (n) => (Number(n) / 1e6).toLocaleString('en-US', { minimumFractionDigits: 6 });
+const vt = (n) => (Number(n) / 1e9).toLocaleString('en-US', { minimumFractionDigits: 9 });
 
 console.log(`RPC: ${RPC}\n`);
 
-// ---- 1. o cofre ----
+// ---- 1. the vault ----
 const st = await vaultState(client);
-console.log('COFRE', PINNED.VAULT);
-console.log('  DEEP a distribuir :', deep(st.finalAssets));
-console.log('  VT em circulação  :', vt(st.vtSupply));
-console.log('  taxa              :', (Number(st.finalAssets) / Number(st.vtSupply)).toFixed(9), 'DEEP por VT');
+console.log('VAULT', PINNED.VAULT);
+console.log('  DEEP left to distribute :', deep(st.finalAssets));
+console.log('  VT in circulation       :', vt(st.vtSupply));
+console.log('  rate                    :', (Number(st.finalAssets) / Number(st.vtSupply)).toFixed(9), 'DEEP per VT');
 if (Object.keys(st.rewards).length)
-  console.log('  prêmios retidos   :', Object.entries(st.rewards).map(([k, v]) => `${k}=${v}`).join(', '),
-              '(saem por claim_stored_reward_v2, que exige ManageCap do admin)');
+  console.log('  rewards still held      :', Object.entries(st.rewards).map(([k, v]) => `${k}=${v}`).join(', '),
+              '(released via claim_stored_reward_v2, which requires the admin\'s ManageCap)');
 
-// ---- 2. a rota está aberta? ----
+// ---- 2. is the route open? ----
 const ANY = '0x0000000000000000000000000000000000000000000000000000000000000abc';
 const probe = new Transaction();
 probe.setSender(ANY);
@@ -40,24 +40,24 @@ probe.moveCall({
 });
 const r = await client.devInspectTransactionBlock({ sender: ANY, transactionBlock: probe });
 const err = r.effects.status.error ?? '';
-// com saldo zero o contrato aborta em take_finalized_share; qualquer erro de VERSÃO
-// significaria que o pacote mudou e a rota fechou.
+// with a zero balance the contract aborts in take_finalized_share; any VERSION-related
+// error would mean the package changed and the route closed.
 const versionWall = /version|pre_check_version|assert_current_version/i.test(err);
-console.log('\nROTA navi_wind_down::withdraw_v2');
-console.log('  sonda com saldo zero:', r.effects.status.status, err ? `(${(err.match(/function_name: Some\("(\w+)"\)/) || [])[1] ?? err.slice(0, 60)})` : '');
-console.log('  muro de versão      :', versionWall ? '*** PRESENTE — a rota pode ter fechado ***' : 'ausente (rota livre)');
+console.log('\nROUTE navi_wind_down::withdraw_v2');
+console.log('  zero-balance probe :', r.effects.status.status, err ? `(${(err.match(/function_name: Some\("(\w+)"\)/) || [])[1] ?? err.slice(0, 60)})` : '');
+console.log('  version wall        :', versionWall ? '*** PRESENT — the route may have closed ***' : 'absent (route open)');
 
-// ---- 3. a carteira ----
+// ---- 3. the wallet ----
 if (!addr) {
-  console.log('\nPasse um endereço para ver os recibos daquela carteira:');
+  console.log('\nPass an address to see that wallet\'s receipts:');
   console.log('  node check.mjs 0x…');
   process.exit(0);
 }
 
 const rcpts = await findReceipts(client, addr);
-console.log(`\nCARTEIRA ${addr}`);
+console.log(`\nWALLET ${addr}`);
 if (!rcpts.length) {
-  console.log('  nenhum recibo com saldo neste farm.');
+  console.log('  no receipt with a balance in this farm.');
   process.exit(0);
 }
 
@@ -82,19 +82,19 @@ for (const rc of rcpts) {
   const coin = tx.moveCall({ target: '0x2::coin::from_balance', typeArguments: [PINNED.DEEP], arguments: [d] });
   tx.transferObjects([coin], tx.pure.address(addr));
 
-  let sim = 'não simulado';
+  let sim = 'not simulated';
   try {
     const fx = await client.dryRunTransactionBlock({ transactionBlock: await tx.build({ client }) });
     const got = (fx.balanceChanges ?? []).find((b) => b.coinType === PINNED.DEEP);
     sim = fx.effects.status.status === 'success'
-      ? `simulação OK, devolve ${deep(got?.amount ?? 0)} DEEP`
-      : `SIMULAÇÃO FALHOU: ${fx.effects.status.error}`;
-  } catch (e) { sim = 'erro ao simular: ' + e.message; }
+      ? `simulation OK, returns ${deep(got?.amount ?? 0)} DEEP`
+      : `SIMULATION FAILED: ${fx.effects.status.error}`;
+  } catch (e) { sim = 'simulation error: ' + e.message; }
 
   console.log(`  ${rc.id}`);
-  console.log(`     ${vt(rc.shares)} VT  ->  ${deep(q)} DEEP   (piso ${deep(fl)})`);
+  console.log(`     ${vt(rc.shares)} VT  ->  ${deep(q)} DEEP   (floor ${deep(fl)})`);
   console.log(`     ${sim}`);
 }
 const sui = await client.getBalance({ owner: addr });
-console.log(`\n  TOTAL: ${deep(total)} DEEP em ${rcpts.length} recibo(s)`);
-console.log(`  SUI para gás: ${(Number(sui.totalBalance) / 1e9).toFixed(4)} (cada resgate custa ~0,0015)`);
+console.log(`\n  TOTAL: ${deep(total)} DEEP across ${rcpts.length} receipt(s)`);
+console.log(`  SUI for gas: ${(Number(sui.totalBalance) / 1e9).toFixed(4)} (each redemption costs ~0.0015)`);

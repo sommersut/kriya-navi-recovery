@@ -8775,23 +8775,24 @@ ${String(values)}`
 
   // src/verify.js
   var PINNED = {
-    // farm onde ficam os StakeReceipt
+    // farm holding the StakeReceipt objects
     FARM_PKG: "0xf9967b573d0c60c90adf6e50ea0990a924909d1a8dccc50c13a9169bb15664fb",
     FARM: "0xa7f88642651b30e2cb0c1b40966133c85271a95959700de2ba1000d029cef4b5",
     FARM_VER: "0xa68ba273d1fe660bec7fce39917d29db75d7abf468151887cc1954b4f7623167",
     RECEIPT_T: "0xba0dd78bdd5d1b5f02a689444522ea9a79e1bc4cd4d8e6a57b59f3fbcae5e978::farm::StakeReceipt",
-    // pacote da Kriya publicado em 2026-08-12 07:56 UTC: traz navi_wind_down::withdraw_v2,
-    // que paga a cota final direto do saldo do cofre — sem tocar na Navi.
+    // Kriya package published 2026-08-12 07:56 UTC: brings navi_wind_down::withdraw_v2,
+    // which pays the final share directly from the vault's balance — never touching Navi.
     KRIYA_PKG: "0xdb53b6b850d9a7b4c3ae3a2709f2f1ebcb5c2eb5e06470af96577e6ce8745ca3",
     VAULT: "0x748888da967497bca207c8cfd1a2237113fb2335a79ae54e011249d2ec38fdf5",
     CLOCK: "0x0000000000000000000000000000000000000000000000000000000000000006",
     VT: "0xfe00a524d9d8776e1a920e603d4c39fc021fdde53325ba2aa3e6cbacbec815fa::kvl_navi_deep_ac_vt::KVL_NAVI_DEEP_AC_VT",
     DEEP: "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
-    // 0,005 SUI de teto — ~3x o consumo medido (0,0015). O teto precisa estar
-    // disponível como saldo na carteira, então mantê-lo baixo evita travar quem tem pouco SUI.
+    // 0.005 SUI gas cap — ~3x the measured cost (0.0015). Kept low because the cap
+    // has to be available as spendable balance, and a low cap avoids locking out
+    // wallets with little SUI left.
     MAX_GAS: 5000000n,
     SLIPPAGE_BP: 100n,
-    // piso = 99% da cota calculada (100 basis points)
+    // floor = 99% of the computed share (100 basis points)
     EFFECTS: { created: 1, deleted: 0, mutated: 5 },
     INPUTS: 8,
     COMMANDS: 4
@@ -8815,18 +8816,18 @@ ${String(values)}`
     try {
       d = Transaction.from(bytes).getData();
     } catch (e) {
-      return { ok: false, checks: [{ name: "decodificar bytes", ok: false, detail: e.message }] };
+      return { ok: false, checks: [{ name: "decode bytes", ok: false, detail: e.message }] };
     }
     const S = norm(signer);
     const expectedShares = BigInt(shares);
     const expectedFloor = floorOf(shares, finalAssets, vtSupply);
-    need("remetente = conta conectada", norm(d.sender ?? "0x0") === S, d.sender ?? "(vazio)");
-    need(`exatamente ${PINNED.COMMANDS} comandos`, d.commands.length === PINNED.COMMANDS, `${d.commands.length}`);
+    need("sender = connected account", norm(d.sender ?? "0x0") === S, d.sender ?? "(empty)");
+    need(`exactly ${PINNED.COMMANDS} commands`, d.commands.length === PINNED.COMMANDS, `${d.commands.length}`);
     const gas = BigInt(d.gasData.budget ?? 0);
-    need("teto de g\xE1s \u2264 0,005 SUI", gas > 0n && gas <= PINNED.MAX_GAS, `${Number(gas) / 1e9} SUI`);
-    need("paga o g\xE1s a partir da conta conectada", norm(d.gasData.owner ?? d.sender ?? "0x0") === S);
+    need("gas cap \u2264 0.005 SUI", gas > 0n && gas <= PINNED.MAX_GAS, `${Number(gas) / 1e9} SUI`);
+    need("gas paid from the connected account", norm(d.gasData.owner ?? d.sender ?? "0x0") === S);
     need(
-      "expira no pr\xF3ximo epoch",
+      "expires next epoch",
       d.expiration?.Epoch !== void 0 && Number(d.expiration.Epoch) === Number(epoch2) + 1,
       JSON.stringify(d.expiration ?? null)
     );
@@ -8838,106 +8839,106 @@ ${String(values)}`
     const pure = (i) => inp(i)?.Pure?.bytes ? fromBase64(inp(i).Pure.bytes) : new Uint8Array();
     const argIdx = (a) => a && a.Input !== void 0 ? a.Input : -1;
     const c0 = d.commands[0]?.MoveCall;
-    if (!need("comando 0 \xE9 MoveCall", !!c0)) return { ok: false, checks };
-    need("comando 0 chama o pacote do farm", norm(c0.package) === norm(PINNED.FARM_PKG), c0.package);
+    if (!need("command 0 is a MoveCall", !!c0)) return { ok: false, checks };
+    need("command 0 calls the farm package", norm(c0.package) === norm(PINNED.FARM_PKG), c0.package);
     need(
-      "comando 0 \xE9 unstake::unstake",
+      "command 0 is unstake::unstake",
       c0.module === "unstake" && c0.function === "unstake",
       `${c0.module}::${c0.function}`
     );
     need(
-      "tipo gen\xE9rico \xE9 o token do cofre",
+      "generic type is the vault token",
       c0.typeArguments.length === 1 && c0.typeArguments[0] === PINNED.VT,
       c0.typeArguments.join(",")
     );
-    need("comando 0 tem 5 argumentos", c0.arguments.length === 5, `${c0.arguments.length}`);
+    need("command 0 has 5 arguments", c0.arguments.length === 5, `${c0.arguments.length}`);
     const [aFarm, aRcpt, aAmt, aVer, aClk] = c0.arguments.map(argIdx);
-    need("arg0 = farm fixado", objId(aFarm) === norm(PINNED.FARM), objId(aFarm));
-    need("arg1 \xE9 objeto pr\xF3prio (n\xE3o compartilhado)", !!inp(aRcpt)?.Object?.ImmOrOwnedObject, objId(aRcpt));
+    need("arg0 = pinned farm object", objId(aFarm) === norm(PINNED.FARM), objId(aFarm));
+    need("arg1 is an owned object (not shared)", !!inp(aRcpt)?.Object?.ImmOrOwnedObject, objId(aRcpt));
     need(
-      "arg2 = cotas lidas na cadeia para este recibo",
+      "arg2 = shares read from chain for this receipt",
       leU64(pure(aAmt)) === expectedShares,
-      `${leU64(pure(aAmt))} (cadeia: ${expectedShares})`
+      `${leU64(pure(aAmt))} (chain: ${expectedShares})`
     );
-    need("arg3 = objeto de vers\xE3o do farm fixado", objId(aVer) === norm(PINNED.FARM_VER), objId(aVer));
+    need("arg3 = pinned farm version object", objId(aVer) === norm(PINNED.FARM_VER), objId(aVer));
     need("arg4 = Clock 0x6", objId(aClk) === norm(PINNED.CLOCK), objId(aClk));
     const c1 = d.commands[1]?.MoveCall;
-    if (!need("comando 1 \xE9 MoveCall", !!c1)) return { ok: false, checks };
-    need("comando 1 chama o pacote fixado da Kriya", norm(c1.package) === norm(PINNED.KRIYA_PKG), c1.package);
+    if (!need("command 1 is a MoveCall", !!c1)) return { ok: false, checks };
+    need("command 1 calls the pinned Kriya package", norm(c1.package) === norm(PINNED.KRIYA_PKG), c1.package);
     need(
-      "comando 1 \xE9 navi_wind_down::withdraw_v2",
+      "command 1 is navi_wind_down::withdraw_v2",
       c1.module === "navi_wind_down" && c1.function === "withdraw_v2",
       `${c1.module}::${c1.function}`
     );
     need(
-      "comando 1 devolve DEEP a partir do token do cofre",
+      "command 1 pays out DEEP from the vault token",
       c1.typeArguments.length === 2 && c1.typeArguments[0] === PINNED.DEEP && c1.typeArguments[1] === PINNED.VT,
       c1.typeArguments.join(",")
     );
-    need("comando 1 tem 3 argumentos", c1.arguments.length === 3, `${c1.arguments.length}`);
-    need("arg0 = cofre fixado", objId(argIdx(c1.arguments[0])) === norm(PINNED.VAULT), objId(argIdx(c1.arguments[0])));
+    need("command 1 has 3 arguments", c1.arguments.length === 3, `${c1.arguments.length}`);
+    need("arg0 = pinned vault", objId(argIdx(c1.arguments[0])) === norm(PINNED.VAULT), objId(argIdx(c1.arguments[0])));
     need(
-      "comando 1 consome o saldo VT do comando 0",
+      "command 1 consumes command 0's VT balance",
       c1.arguments[1]?.NestedResult?.[0] === 0 && c1.arguments[1]?.NestedResult?.[1] === 0
     );
     need(
-      "arg2 = piso recalculado a partir do estado do cofre",
+      "arg2 = floor recomputed from vault state",
       leU64(pure(argIdx(c1.arguments[2]))) === expectedFloor,
-      `${leU64(pure(argIdx(c1.arguments[2])))} (recalculado: ${expectedFloor})`
+      `${leU64(pure(argIdx(c1.arguments[2])))} (recomputed: ${expectedFloor})`
     );
     const c2 = d.commands[2]?.MoveCall;
     need(
-      "comando 2 \xE9 0x2::coin::from_balance",
+      "command 2 is 0x2::coin::from_balance",
       !!c2 && norm(c2.package) === norm("0x2") && c2.module === "coin" && c2.function === "from_balance",
-      c2 ? `${c2.module}::${c2.function}` : "(ausente)"
+      c2 ? `${c2.module}::${c2.function}` : "(missing)"
     );
     need(
-      "comando 2 consome a sa\xEDda do comando 1",
+      "command 2 consumes command 1's output",
       !!c2 && c2.arguments.length === 1 && c2.arguments[0].NestedResult?.[0] === 1 && c2.arguments[0].NestedResult?.[1] === 0
     );
-    need("comando 2 usa DEEP", !!c2 && c2.typeArguments[0] === PINNED.DEEP, c2?.typeArguments.join(","));
+    need("command 2 uses DEEP", !!c2 && c2.typeArguments[0] === PINNED.DEEP, c2?.typeArguments.join(","));
     const c3 = d.commands[3]?.TransferObjects;
-    need("comando 3 \xE9 TransferObjects", !!c3);
-    need("transfere exatamente 1 objeto", !!c3 && c3.objects.length === 1, `${c3?.objects.length}`);
-    need("transfere a sa\xEDda do comando 2", !!c3 && c3.objects[0].Result === 2);
-    const dest = c3 && c3.address?.Input !== void 0 ? hex(pure(c3.address.Input)) : "(n\xE3o literal)";
-    need("destinat\xE1rio = a pr\xF3pria conta conectada", norm(dest) === S, dest);
-    need("sem entradas n\xE3o utilizadas", d.inputs.length === PINNED.INPUTS, `${d.inputs.length} entradas`);
+    need("command 3 is TransferObjects", !!c3);
+    need("transfers exactly 1 object", !!c3 && c3.objects.length === 1, `${c3?.objects.length}`);
+    need("transfers command 2's output", !!c3 && c3.objects[0].Result === 2);
+    const dest = c3 && c3.address?.Input !== void 0 ? hex(pure(c3.address.Input)) : "(not literal)";
+    need("recipient = the connected account itself", norm(dest) === S, dest);
+    need("no unused inputs", d.inputs.length === PINNED.INPUTS, `${d.inputs.length} inputs`);
     return { ok: checks.every((c) => c.ok), checks, floor: expectedFloor };
   }
   function verifyEffects(fx, { signer, floor }) {
     const checks = [];
     const need = (name, cond, detail = "") => checks.push({ name, ok: !!cond, detail });
     const e = fx.effects;
-    need("execu\xE7\xE3o bem-sucedida", e.status.status === "success", e.status.error ?? "");
+    need("execution succeeded", e.status.status === "success", e.status.error ?? "");
     need(
-      `${PINNED.EFFECTS.created} objeto criado`,
+      `${PINNED.EFFECTS.created} object created`,
       (e.created ?? []).length === PINNED.EFFECTS.created,
       `${(e.created ?? []).length}`
     );
     need(
-      "nenhum objeto deletado",
+      "no objects deleted",
       (e.deleted ?? []).length === PINNED.EFFECTS.deleted,
       `${(e.deleted ?? []).length}`
     );
     need(
-      `${PINNED.EFFECTS.mutated} objetos mutados`,
+      `${PINNED.EFFECTS.mutated} objects mutated`,
       (e.mutated ?? []).length === PINNED.EFFECTS.mutated,
       `${(e.mutated ?? []).length}`
     );
     const bc = fx.balanceChanges ?? [];
     const deep = bc.filter((b) => b.coinType === PINNED.DEEP);
     need(
-      "recebe DEEP acima do piso",
+      "receives DEEP above the floor",
       deep.length === 1 && BigInt(deep[0].amount) >= BigInt(floor),
-      deep.length ? `${Number(deep[0].amount) / 1e6} DEEP (piso ${Number(floor) / 1e6})` : "(nenhum)"
+      deep.length ? `${Number(deep[0].amount) / 1e6} DEEP (floor ${Number(floor) / 1e6})` : "(none)"
     );
-    need("nenhum VT sobra na conta", !bc.some((b) => b.coinType === PINNED.VT));
+    need("no VT left in the account", !bc.some((b) => b.coinType === PINNED.VT));
     const others = bc.filter((b) => b.coinType !== PINNED.DEEP && b.coinType !== "0x2::sui::SUI");
-    need("nenhuma outra moeda se move", others.length === 0, others.map((o) => o.coinType).join(", "));
+    need("no other coin moves", others.length === 0, others.map((o) => o.coinType).join(", "));
     const sui = bc.find((b) => b.coinType === "0x2::sui::SUI");
     need(
-      "s\xF3 o g\xE1s sai em SUI",
+      "only gas moves in SUI",
       !sui || BigInt(sui.amount) > -PINNED.MAX_GAS,
       sui ? `${Number(sui.amount) / 1e9} SUI` : "0"
     );
@@ -8945,7 +8946,7 @@ ${String(values)}`
       const o = b.owner?.AddressOwner ?? b.owner?.ObjectOwner;
       return o && norm(o) !== norm(signer);
     });
-    need("nada vai para terceiros", outsiders.length === 0, `${outsiders.length}`);
+    need("nothing goes to a third party", outsiders.length === 0, `${outsiders.length}`);
     return { ok: checks.every((c) => c.ok), checks };
   }
 
@@ -9017,8 +9018,8 @@ ${String(values)}`
       box.appendChild(row);
     }
   }
-  var fmtVT = (n) => (Number(n) / 1e9).toLocaleString("pt-BR", { minimumFractionDigits: 9 });
-  var fmtDEEP = (n) => (Number(n) / 1e6).toLocaleString("pt-BR", { minimumFractionDigits: 6 });
+  var fmtVT = (n) => (Number(n) / 1e9).toLocaleString("en-US", { minimumFractionDigits: 9 });
+  var fmtDEEP = (n) => (Number(n) / 1e6).toLocaleString("en-US", { minimumFractionDigits: 6 });
   var wallet = null;
   var account = null;
   var frozen = null;
@@ -9031,52 +9032,52 @@ ${String(values)}`
   async function connect() {
     const list = suiWallets();
     if (!list.length) {
-      say("Nenhuma carteira Sui detectada neste navegador.", "err");
+      say("No Sui wallet detected in this browser.", "err");
       return;
     }
     wallet = list[0];
     const out = await wallet.features["standard:connect"].connect();
     const accounts = out?.accounts?.length ? out.accounts : wallet.accounts;
     if (!accounts?.length) {
-      say("A carteira n\xE3o devolveu conta.", "err");
+      say("The wallet did not return an account.", "err");
       return;
     }
     account = accounts[0];
     if (!account.chains?.includes(CHAIN)) {
-      say(`Conta n\xE3o est\xE1 em ${CHAIN} (est\xE1 em: ${account.chains?.join(", ") || "desconhecida"}). Abortado.`, "err");
+      say(`Account is not on ${CHAIN} (it's on: ${account.chains?.join(", ") || "unknown"}). Aborted.`, "err");
       account = null;
       return;
     }
     $("walletRow").replaceChildren(el("span", "ok", `\u2713 ${wallet.name} \u2014 ${CHAIN}`));
     $("acct").replaceChildren(el("code", null, account.address));
-    say(`Conectado: ${account.address}`, "ok");
+    say(`Connected: ${account.address}`, "ok");
     await scan();
   }
   async function scan() {
     try {
-      say("Lendo o estado do cofre\u2026");
+      say("Reading vault state\u2026");
       state = await vaultState(client);
-      say(`Cofre: ${fmtDEEP(state.finalAssets)} DEEP para ${fmtVT(state.vtSupply)} VT em circula\xE7\xE3o.`);
-      say("Procurando recibos desta conta no farm\u2026");
+      say(`Vault: ${fmtDEEP(state.finalAssets)} DEEP for ${fmtVT(state.vtSupply)} VT in circulation.`);
+      say("Looking for this account's receipts in the farm\u2026");
       queue = await findReceipts(client, account.address);
       if (!queue.length) {
-        say("Nenhum recibo com saldo nesta conta. Se voc\xEA tinha posi\xE7\xE3o, ela j\xE1 foi resgatada.", "warn");
+        say("No receipt with a balance in this account. If you had a position, it's already been redeemed.", "warn");
         return;
       }
       const total = queue.reduce((a, r) => a + quote(r.shares, state.finalAssets, state.vtSupply), 0n);
-      say(`${queue.length} recibo(s) encontrado(s) \u2014 total ${fmtDEEP(total)} DEEP.`, "ok");
+      say(`${queue.length} receipt(s) found \u2014 total ${fmtDEEP(total)} DEEP.`, "ok");
       await prepare(queue[0]);
     } catch (e) {
-      say("Erro na leitura: " + e.message, "err");
+      say("Read error: " + e.message, "err");
     }
   }
   async function prepare(rcpt) {
     try {
       const floor = floorOf(rcpt.shares, state.finalAssets, state.vtSupply);
       say(`
-Recibo ${rcpt.id.slice(0, 14)}\u2026 \u2192 ${fmtVT(rcpt.shares)} VT`, "ok");
-      say(`Cota calculada: ${fmtDEEP(quote(rcpt.shares, state.finalAssets, state.vtSupply))} DEEP`);
-      say(`Piso da transa\xE7\xE3o: ${fmtDEEP(floor)} DEEP (aborta se pagar menos).`);
+Receipt ${rcpt.id.slice(0, 14)}\u2026 \u2192 ${fmtVT(rcpt.shares)} VT`, "ok");
+      say(`Computed share: ${fmtDEEP(quote(rcpt.shares, state.finalAssets, state.vtSupply))} DEEP`);
+      say(`Transaction floor: ${fmtDEEP(floor)} DEEP (aborts if it would pay less).`);
       epoch = Number((await client.getLatestSuiSystemState()).epoch);
       const tx = new Transaction();
       tx.setSender(account.address);
@@ -9102,7 +9103,7 @@ Recibo ${rcpt.id.slice(0, 14)}\u2026 \u2192 ${fmtVT(rcpt.shares)} VT`, "ok");
       tx.transferObjects([coin], tx.pure.address(account.address));
       const bytes = await tx.build({ client });
       frozen = { bytes, b64: toBase64(bytes), rcpt, floor };
-      say(`Bytes congelados (${bytes.length} bytes). Nada ser\xE1 reconstru\xEDdo.`, "ok");
+      say(`Bytes frozen (${bytes.length} bytes). Nothing will be rebuilt.`, "ok");
       const v = verifyTxBytes(bytes, {
         signer: account.address,
         epoch,
@@ -9113,26 +9114,26 @@ Recibo ${rcpt.id.slice(0, 14)}\u2026 \u2192 ${fmtVT(rcpt.shares)} VT`, "ok");
       checklist("vchecks", v.checks);
       $("vCard").classList.remove("hide");
       if (!v.ok) {
-        say("Verifica\xE7\xE3o estrutural FALHOU. N\xE3o assine.", "err");
+        say("Structural verification FAILED. Do not sign.", "err");
         return;
       }
-      say("Verifica\xE7\xE3o estrutural passou.", "ok");
-      say("Simulando exatamente estes bytes\u2026");
+      say("Structural verification passed.", "ok");
+      say("Simulating these exact bytes\u2026");
       const fx = await client.dryRunTransactionBlock({ transactionBlock: bytes });
       const ve = verifyEffects(fx, { signer: account.address, floor });
       checklist("echecks", ve.checks);
       $("eCard").classList.remove("hide");
       if (!ve.ok) {
-        say("Perfil de efeitos inesperado. N\xE3o assine.", "err");
+        say("Unexpected effects profile. Do not sign.", "err");
         return;
       }
       const got = (fx.balanceChanges ?? []).find((b) => b.coinType === PINNED.DEEP);
-      if (got) say(`A simula\xE7\xE3o devolve ${fmtDEEP(got.amount)} DEEP para esta conta.`, "ok");
-      say("Simula\xE7\xE3o e efeitos conferem. Pronto para assinar.", "ok");
+      if (got) say(`The simulation returns ${fmtDEEP(got.amount)} DEEP to this account.`, "ok");
+      say("Simulation and effects check out. Ready to sign.", "ok");
       $("sign").disabled = false;
       $("txCard").classList.remove("hide");
     } catch (e) {
-      say("Erro no preparo: " + e.message, "err");
+      say("Error while preparing: " + e.message, "err");
     }
   }
   async function signAndSend() {
@@ -9140,60 +9141,60 @@ Recibo ${rcpt.id.slice(0, 14)}\u2026 \u2192 ${fmtVT(rcpt.shares)} VT`, "ok");
     try {
       const f = wallet.features["sui:signTransaction"] ? "sui:signTransaction" : "sui:signTransactionBlock";
       const method = f === "sui:signTransaction" ? "signTransaction" : "signTransactionBlock";
-      say("Pedindo APENAS a assinatura \xE0 carteira (sem executar)\u2026");
+      say("Asking the wallet ONLY to sign (not execute)\u2026");
       const signed = await wallet.features[f][method](
         f === "sui:signTransaction" ? { transaction: Transaction.from(frozen.bytes), account, chain: CHAIN } : { transactionBlock: Transaction.from(frozen.bytes), account, chain: CHAIN }
       );
       const back = signed.bytes ?? signed.transactionBlockBytes;
       if (back !== frozen.b64) {
-        say("ABORTADO: os bytes devolvidos pela carteira diferem dos verificados.", "err");
+        say("ABORTED: the bytes returned by the wallet differ from the verified ones.", "err");
         const a = fromBase64(back);
-        say(`  verificados: ${frozen.bytes.length} bytes | devolvidos: ${a.length} bytes`, "err");
+        say(`  verified: ${frozen.bytes.length} bytes | returned: ${a.length} bytes`, "err");
         return;
       }
-      say("Bytes devolvidos s\xE3o id\xEAnticos aos verificados.", "ok");
-      say("Transmitindo\u2026");
+      say("Returned bytes are identical to the verified ones.", "ok");
+      say("Broadcasting\u2026");
       const res = await fetch("/broadcast", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ txBytes: frozen.b64, signature: signed.signature })
       }).then((r) => r.json());
       if (res.error) {
-        say("Falha na transmiss\xE3o: " + JSON.stringify(res.error).slice(0, 200), "err");
+        say("Broadcast failed: " + JSON.stringify(res.error).slice(0, 200), "err");
         return;
       }
       checklist("bchecks", [
-        { name: `execu\xE7\xE3o (${res.via})`, ok: res.status === "success", detail: res.status + (res.err ? " \u2014 " + res.err : "") },
-        ...res.confirmations.map((c) => ({ name: `confirma\xE7\xE3o independente \u2014 ${c.host}`, ok: c.status === "success", detail: c.status }))
+        { name: `execution (${res.via})`, ok: res.status === "success", detail: res.status + (res.err ? " \u2014 " + res.err : "") },
+        ...res.confirmations.map((c) => ({ name: `independent confirmation \u2014 ${c.host}`, ok: c.status === "success", detail: c.status }))
       ]);
       $("bCard").classList.remove("hide");
-      $("digest").replaceChildren(el("code", null, res.digest ?? "(sem digest)"));
+      $("digest").replaceChildren(el("code", null, res.digest ?? "(no digest)"));
       say(
-        res.status === "success" ? "Executada com sucesso: " + res.digest : "Transa\xE7\xE3o inclu\xEDda mas FALHOU: " + res.err,
+        res.status === "success" ? "Executed successfully: " + res.digest : "Transaction included but FAILED: " + res.err,
         res.status === "success" ? "ok" : "err"
       );
       if (res.status === "success") {
         queue = queue.filter((r) => r.id !== frozen.rcpt.id);
         if (queue.length) {
           say(`
-Ainda h\xE1 ${queue.length} recibo(s) nesta conta. Preparando o pr\xF3ximo\u2026`, "warn");
+${queue.length} receipt(s) still left on this account. Preparing the next one\u2026`, "warn");
           state = await vaultState(client);
           await prepare(queue[0]);
         } else {
-          say("\nTodos os recibos desta conta foram resgatados.", "ok");
+          say("\nAll receipts on this account have been redeemed.", "ok");
         }
       }
     } catch (e) {
-      say("Erro ao assinar/transmitir: " + e.message, "err");
+      say("Error while signing/broadcasting: " + e.message, "err");
       $("sign").disabled = false;
     }
   }
-  $("btnConnect").onclick = () => connect().catch((e) => say("Erro: " + e.message, "err"));
+  $("btnConnect").onclick = () => connect().catch((e) => say("Error: " + e.message, "err"));
   $("sign").onclick = signAndSend;
   function announce() {
     const w = suiWallets();
     $("log").replaceChildren();
-    say(w.length ? `Carteiras detectadas: ${w.map((x) => x.name).join(", ")}` : "Nenhuma carteira detectada ainda \u2014 aguarde ou recarregue.");
+    say(w.length ? `Wallets detected: ${w.map((x) => x.name).join(", ")}` : "No wallet detected yet \u2014 wait or reload.");
   }
   announce();
   getWallets().on("register", () => {
